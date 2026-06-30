@@ -1,14 +1,15 @@
 {
   "name": "Loto Prisma",
   "short_name": "Loto Prisma",
-  "description": "Générateur de grilles EuroMillions, Loto, Crescendo et Amigo.",
-  "start_url": ".",
-  "scope": ".",
+  "description": "Générateur compact de grilles EuroMillions, Loto, Crescendo et Amigo avec historique local et partage rapide.",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#effcf9",
-  "theme_color": "#0fb7a7",
+  "background_color": "#eefcf9",
+  "theme_color": "#0fafa4",
   "categories": ["utilities", "entertainment"],
+  "lang": "fr-FR",
   "icons": [
     {
       "src": "assets/icon-192.png",

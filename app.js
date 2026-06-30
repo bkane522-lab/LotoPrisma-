@@ -10,7 +10,7 @@ const games = {
   },
   loto: {
     label: "Loto",
-    subtitle: "5 numéros + numéro Chance",
+    subtitle: "5 numéros + Chance",
     main: { count: 5, min: 1, max: 49, label: "Numéros" },
     bonus: { count: 1, min: 1, max: 10, label: "Chance", type: "bonus" },
     verifyUrl: "https://www.fdj.fr/jeux-de-tirage/loto/resultats",
@@ -19,7 +19,7 @@ const games = {
   },
   crescendo: {
     label: "Crescendo",
-    subtitle: "10 numéros + lettre automatique",
+    subtitle: "10 numéros + lettre",
     main: { count: 10, min: 1, max: 25, label: "Numéros" },
     letter: { values: ["S", "A", "M", "E", "D", "I"], label: "Lettre" },
     verifyUrl: "https://www.fdj.fr/jeux-de-tirage/crescendo/resultats",
@@ -36,6 +36,9 @@ const games = {
   },
 };
 
+const STORAGE_KEY = "loto-prisma-history-v130";
+const LEGACY_STORAGE_KEY = "loto-prisma-history-v120";
+
 const state = {
   currentGame: "euromillions",
   lastGenerated: [],
@@ -43,6 +46,7 @@ const state = {
 };
 
 const $ = (id) => document.getElementById(id);
+
 const gameTabs = $("gameTabs");
 const generateBtn = $("generateBtn");
 const randomGameBtn = $("randomGameBtn");
@@ -50,6 +54,8 @@ const gridCount = $("gridCount");
 const modeSelect = $("modeSelect");
 const resultList = $("resultList");
 const gameMeta = $("gameMeta");
+const resultGameLabel = $("resultGameLabel");
+const generatedTime = $("generatedTime");
 const copyBtn = $("copyBtn");
 const shareBtn = $("shareBtn");
 const verifyLink = $("verifyLink");
@@ -60,6 +66,7 @@ const toast = $("toast");
 const nextDrawLabel = $("nextDrawLabel");
 const countdownText = $("countdownText");
 const installBtn = $("installBtn");
+const liveStatus = $("liveStatus");
 
 const specialControls = {
   crescendo: [$("crescendoDrawWrap"), $("crescendoWeeksWrap")],
@@ -68,9 +75,10 @@ const specialControls = {
 
 function init() {
   renderTabs();
+  bindEvents();
+  migrateHistory();
   setGame("euromillions");
   renderHistory();
-  bindEvents();
   startCountdown();
   registerServiceWorker();
 }
@@ -127,8 +135,9 @@ function setGame(key) {
   }
 
   gameMeta.textContent = `${game.label} • ${game.subtitle}`;
+  resultGameLabel.textContent = game.label;
   verifyLink.href = game.verifyUrl;
-  verifyLink.textContent = `Vérifier ${game.label}`;
+  verifyLink.setAttribute("aria-label", `Vérifier ${game.label} sur FDJ`);
   updateCountdownNow();
 }
 
@@ -145,7 +154,7 @@ function generateGrids() {
   const mode = modeSelect.value;
   const generated = [];
 
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < count; i += 1) {
     generated.push(createGrid(game, mode, i + 1));
   }
 
@@ -155,11 +164,12 @@ function generateGrids() {
   renderHistory();
   copyBtn.disabled = false;
   shareBtn.disabled = false;
+  liveStatus.textContent = "Généré";
   showToast(`${count} grille${count > 1 ? "s" : ""} ${game.label} générée${count > 1 ? "s" : ""}.`);
 }
 
 function createGrid(game, mode, index) {
-  const mainNumbers = mode === "prisma"
+  const mainNumbers = mode === "balanced"
     ? generateBalancedNumbers(game.main.count, game.main.min, game.main.max)
     : pickUniqueNumbers(game.main.count, game.main.min, game.main.max);
 
@@ -213,18 +223,19 @@ function generateBalancedNumbers(count, min, max) {
   const lowMax = Math.floor((min + max) / 2);
   const lowTarget = Math.floor(count / 2);
   const highTarget = count - lowTarget;
-  const low = pickUniqueNumbers(lowTarget, min, lowMax);
-  const high = pickUniqueNumbers(highTarget, lowMax + 1, max);
-  const merged = [...low, ...high];
+  const candidates = [
+    ...pickUniqueNumbers(lowTarget, min, lowMax),
+    ...pickUniqueNumbers(highTarget, lowMax + 1, max),
+  ];
 
-  let guard = 0;
-  while (!hasBalancedParity(merged) && guard < 10) {
+  if (hasBalancedParity(candidates)) return candidates.sort((a, b) => a - b);
+
+  for (let attempt = 0; attempt < 12; attempt += 1) {
     const retry = pickUniqueNumbers(count, min, max);
     if (hasBalancedParity(retry)) return retry;
-    guard += 1;
   }
 
-  return merged.sort((a, b) => a - b);
+  return candidates.sort((a, b) => a - b);
 }
 
 function hasBalancedParity(numbers) {
@@ -234,7 +245,7 @@ function hasBalancedParity(numbers) {
 }
 
 function shuffle(array) {
-  for (let i = array.length - 1; i > 0; i--) {
+  for (let i = array.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1));
     [array[i], array[j]] = [array[j], array[i]];
   }
@@ -254,40 +265,52 @@ function renderGenerated(grids) {
   if (!grids.length) return;
   resultList.classList.remove("empty-state");
   resultList.innerHTML = grids.map(renderGridCard).join("");
+  generatedTime.textContent = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 }
 
 function renderGridCard(grid) {
   const game = games[grid.gameKey];
-  const modeLabel = grid.mode === "prisma" ? "Prisma+" : "Classique";
+  const modeLabel = grid.mode === "balanced" ? "Équilibré" : "Classique";
+  const bonus = grid.bonusNumbers.length
+    ? `<span class="balls-divider" aria-hidden="true"></span>${grid.bonusNumbers.map((n) => `<span class="ball ${game.bonus?.type || "bonus"}">${padNumber(n)}</span>`).join("")}`
+    : "";
+  const letter = grid.letter ? `<span class="balls-divider" aria-hidden="true"></span><span class="ball letter">${grid.letter}</span>` : "";
+
   return `
     <article class="grid-card">
       <div class="grid-card-header">
-        <span>${grid.gameLabel} • Grille ${grid.index}</span>
+        <span>${grid.gameLabel}${grid.index > 1 ? ` • ${grid.index}` : ""}</span>
         <span>${modeLabel}${renderOptionText(grid)}</span>
       </div>
       <div class="balls" aria-label="${grid.gameLabel} grille ${grid.index}">
-        ${grid.mainNumbers.map((n) => `<span class="ball">${n}</span>`).join("")}
-        ${grid.bonusNumbers.map((n) => `<span class="ball ${game.bonus?.type || "bonus"}">${n}</span>`).join("")}
-        ${grid.letter ? `<span class="ball bonus">${grid.letter}</span>` : ""}
+        ${grid.mainNumbers.map((n) => `<span class="ball">${padNumber(n)}</span>`).join("")}
+        ${bonus}
+        ${letter}
       </div>
     </article>
   `;
 }
 
+function padNumber(number) {
+  return String(number).padStart(2, "0");
+}
+
 function renderOptionText(grid) {
   const opts = grid.options || {};
-  if (grid.gameKey === "crescendo") return ` • ${opts.tirage} • ${opts.samedis} samedi${opts.samedis > 1 ? "s" : ""}`;
-  if (grid.gameKey === "amigo") return ` • ${opts.mise} • ${opts.tirages} tirage${opts.tirages > 1 ? "s" : ""}`;
+  if (grid.gameKey === "crescendo") return ` • ${opts.tirage} • ${opts.samedis} samedi${Number(opts.samedis) > 1 ? "s" : ""}`;
+  if (grid.gameKey === "amigo") return ` • ${opts.mise} • ${opts.tirages} tirage${Number(opts.tirages) > 1 ? "s" : ""}`;
   return "";
 }
 
 function formatGridText(grid) {
   const parts = [`${grid.gameLabel} - Grille ${grid.index}`];
-  parts.push(`Numéros : ${grid.mainNumbers.join(" - ")}`);
+  parts.push(`Numéros : ${grid.mainNumbers.map(padNumber).join(" - ")}`);
+
   if (grid.bonusNumbers.length) {
     const bonusLabel = grid.gameKey === "euromillions" ? "Étoiles" : "Chance";
-    parts.push(`${bonusLabel} : ${grid.bonusNumbers.join(" - ")}`);
+    parts.push(`${bonusLabel} : ${grid.bonusNumbers.map(padNumber).join(" - ")}`);
   }
+
   if (grid.letter) parts.push(`Lettre : ${grid.letter}`);
   if (grid.gameKey === "crescendo") parts.push(`Tirage : ${grid.options.tirage}, ${grid.options.samedis} samedi(s)`);
   if (grid.gameKey === "amigo") parts.push(`Mise indicative : ${grid.options.mise}, ${grid.options.tirages} tirage(s)`);
@@ -302,6 +325,7 @@ function getGeneratedText() {
 async function copyGenerated() {
   const text = getGeneratedText();
   if (!text) return;
+
   try {
     await navigator.clipboard.writeText(text);
     showToast("Grilles copiées.");
@@ -329,15 +353,21 @@ function shareWhatsApp() {
   window.open(`https://wa.me/?text=${text}`, "_blank", "noopener");
 }
 
+function migrateHistory() {
+  if (localStorage.getItem(STORAGE_KEY)) return;
+  const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+  if (legacy) localStorage.setItem(STORAGE_KEY, legacy);
+}
+
 function saveHistory(grids) {
   const history = getHistory();
-  const next = [...grids, ...history].slice(0, 60);
-  localStorage.setItem("loto-prisma-history-v120", JSON.stringify(next));
+  const next = [...grids, ...history].slice(0, 80);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
 }
 
 function getHistory() {
   try {
-    return JSON.parse(localStorage.getItem("loto-prisma-history-v120")) || [];
+    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
   } catch {
     return [];
   }
@@ -346,22 +376,27 @@ function getHistory() {
 function renderHistory() {
   const history = getHistory();
   historyCount.textContent = String(history.length);
+
   if (!history.length) {
     historyList.innerHTML = `<p>Aucune grille enregistrée pour le moment.</p>`;
     return;
   }
 
-  historyList.innerHTML = history.slice(0, 20).map((grid) => `
+  historyList.innerHTML = history.slice(0, 10).map((grid) => `
     <article class="history-item">
-      <strong>${grid.gameLabel} • ${new Date(grid.createdAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</strong>
-      <span class="history-numbers">${grid.mainNumbers.join(" - ")}${grid.bonusNumbers?.length ? ` • ${grid.bonusNumbers.join(" - ")}` : ""}${grid.letter ? ` • ${grid.letter}` : ""}</span>
-      <small>${grid.mode === "prisma" ? "Mode Prisma+" : "Mode classique"}${renderOptionText(grid)}</small>
+      <strong>${grid.gameLabel} • ${formatDate(grid.createdAt)}</strong>
+      <span>${grid.mainNumbers.map(padNumber).join(" - ")}${grid.bonusNumbers?.length ? ` • ${grid.bonusNumbers.map(padNumber).join(" - ")}` : ""}${grid.letter ? ` • ${grid.letter}` : ""}</span>
+      <small>${grid.mode === "balanced" ? "Mode équilibré" : "Mode classique"}${renderOptionText(grid)}</small>
     </article>
   `).join("");
 }
 
+function formatDate(value) {
+  return new Date(value).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+}
+
 function clearHistory() {
-  localStorage.removeItem("loto-prisma-history-v120");
+  localStorage.removeItem(STORAGE_KEY);
   renderHistory();
   showToast("Historique vidé.");
 }
@@ -392,11 +427,10 @@ function updateCountdownNow() {
   const hours = Math.floor((totalSeconds % 86400) / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
-
   const dateLabel = nextDate.toLocaleString("fr-FR", {
-    weekday: "long",
+    weekday: "short",
     day: "2-digit",
-    month: "long",
+    month: "short",
     hour: "2-digit",
     minute: "2-digit",
   });
@@ -406,7 +440,7 @@ function updateCountdownNow() {
 
 function nextWeekdayAt(weekdays, hour, minute = 0) {
   const now = new Date();
-  for (let add = 0; add <= 8; add++) {
+  for (let add = 0; add <= 8; add += 1) {
     const d = new Date(now);
     d.setDate(now.getDate() + add);
     d.setHours(hour, minute, 0, 0);
@@ -426,16 +460,19 @@ function nextLotoDate() {
 function nextCrescendoDate() {
   const now = new Date();
   const hours = [13, 14, 15, 16, 17, 18, 19];
-  for (let add = 0; add <= 8; add++) {
+
+  for (let add = 0; add <= 8; add += 1) {
     const d = new Date(now);
     d.setDate(now.getDate() + add);
     if (d.getDay() !== 6) continue;
+
     for (const h of hours) {
       const candidate = new Date(d);
       candidate.setHours(h, 0, 0, 0);
       if (candidate > now) return candidate;
     }
   }
+
   return null;
 }
 
@@ -445,14 +482,17 @@ function nextAmigoDate() {
   const minutes = now.getMinutes();
   const nextFive = Math.ceil((minutes + 1) / 5) * 5;
   next.setMinutes(nextFive, 0, 0);
+
   if (next.getMinutes() === 60) {
     next.setHours(next.getHours() + 1, 0, 0, 0);
   }
+
   if (next.getHours() < 6) next.setHours(6, 0, 0, 0);
   if (next.getHours() >= 21) {
     next.setDate(next.getDate() + 1);
     next.setHours(6, 0, 0, 0);
   }
+
   return next;
 }
 
@@ -460,7 +500,7 @@ function showToast(message) {
   toast.textContent = message;
   toast.classList.add("visible");
   window.clearTimeout(showToast.timer);
-  showToast.timer = window.setTimeout(() => toast.classList.remove("visible"), 2400);
+  showToast.timer = window.setTimeout(() => toast.classList.remove("visible"), 2300);
 }
 
 function registerServiceWorker() {
