@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0fb7a7" />
+    <meta name="description" content="Loto Prisma génère des grilles EuroMillions, Loto, Crescendo et Amigo avec historique local et partage rapide." />
+    <title>Loto Prisma</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="assets/icon-192.png" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="hero">
+        <nav class="topbar" aria-label="Navigation principale">
+          <div class="brand">
+            <div class="brand-mark" aria-hidden="true">◇</div>
+            <div>
+              <p class="eyebrow">PWA • Tirages FDJ</p>
+              <h1>Loto Prisma</h1>
+            </div>
+          </div>
+          <button id="installBtn" class="install-btn hidden" type="button">Installer</button>
+        </nav>
+
+        <section class="hero-card">
+          <div class="hero-copy">
+            <span class="version-pill">V1.2 • EuroMillions + Loto + Crescendo + Amigo</span>
+            <h2>Générez des grilles propres, rapides et faciles à partager.</h2>
+            <p>
+              Une application légère pour préparer vos numéros, garder un historique local et accéder rapidement aux pages officielles de vérification.
+            </p>
+          </div>
+          <div class="prism-orb" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </div>
+        </section>
+      </header>
+
+      <main>
+        <section class="panel game-panel" aria-labelledby="gameTitle">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Choix du jeu</p>
+              <h2 id="gameTitle">Votre générateur</h2>
+            </div>
+            <button id="randomGameBtn" class="ghost-btn" type="button">Jeu surprise</button>
+          </div>
+
+          <div id="gameTabs" class="tabs" role="tablist" aria-label="Jeux disponibles"></div>
+
+          <div class="controls-grid">
+            <label class="control-card">
+              <span>Nombre de grilles</span>
+              <select id="gridCount">
+                <option value="1">1 grille</option>
+                <option value="3">3 grilles</option>
+                <option value="5">5 grilles</option>
+                <option value="10">10 grilles</option>
+              </select>
+            </label>
+
+            <label class="control-card">
+              <span>Mode</span>
+              <select id="modeSelect">
+                <option value="classic">Classique aléatoire</option>
+                <option value="prisma">Prisma+ équilibré</option>
+              </select>
+            </label>
+
+            <label id="crescendoDrawWrap" class="control-card hidden">
+              <span>Crescendo • Tirage</span>
+              <select id="crescendoDraw">
+                <option value="Journée">Journée complète</option>
+                <option value="13h">13h</option>
+                <option value="14h">14h</option>
+                <option value="15h">15h</option>
+                <option value="16h">16h</option>
+                <option value="17h">17h</option>
+                <option value="18h">18h</option>
+                <option value="19h">19h</option>
+              </select>
+            </label>
+
+            <label id="crescendoWeeksWrap" class="control-card hidden">
+              <span>Crescendo • Samedis</span>
+              <select id="crescendoWeeks">
+                <option value="1">1 samedi</option>
+                <option value="2">2 samedis</option>
+                <option value="3">3 samedis</option>
+              </select>
+            </label>
+
+            <label id="amigoStakeWrap" class="control-card hidden">
+              <span>Amigo • Mise indicative</span>
+              <select id="amigoStake">
+                <option value="2">2 €</option>
+                <option value="4">4 €</option>
+                <option value="6">6 €</option>
+                <option value="8">8 €</option>
+              </select>
+            </label>
+
+            <label id="amigoDrawsWrap" class="control-card hidden">
+              <span>Amigo • Tirages</span>
+              <select id="amigoDraws">
+                <option value="1">1 tirage</option>
+                <option value="2">2 tirages consécutifs</option>
+              </select>
+            </label>
+          </div>
+
+          <button id="generateBtn" class="primary-btn" type="button">Générer mes grilles</button>
+        </section>
+
+        <section class="panel result-panel" aria-labelledby="resultTitle">
+          <div class="section-heading compact">
+            <div>
+              <p id="gameMeta" class="eyebrow">Aucune grille générée</p>
+              <h2 id="resultTitle">Résultat</h2>
+            </div>
+            <div class="action-row">
+              <button id="copyBtn" class="small-btn" type="button" disabled>Copier</button>
+              <button id="shareBtn" class="small-btn accent" type="button" disabled>WhatsApp</button>
+            </div>
+          </div>
+
+          <div id="resultList" class="result-list empty-state">
+            <div class="empty-illustration">◇</div>
+            <p>Choisissez un jeu, puis générez une ou plusieurs grilles.</p>
+          </div>
+
+          <div class="verify-strip">
+            <div>
+              <strong>Vérification officielle</strong>
+              <p>Les résultats doivent toujours être contrôlés sur FDJ.</p>
+            </div>
+            <a id="verifyLink" class="verify-link" href="https://www.fdj.fr/jeux-de-tirage/resultats" target="_blank" rel="noopener">Ouvrir FDJ</a>
+          </div>
+        </section>
+
+        <section class="dashboard-grid">
+          <article class="panel timer-card">
+            <p class="eyebrow">Prochain repère</p>
+            <h2 id="nextDrawLabel">—</h2>
+            <p id="countdownText" class="countdown">Choisissez un jeu.</p>
+          </article>
+
+          <article class="panel stat-card">
+            <p class="eyebrow">Historique local</p>
+            <h2><span id="historyCount">0</span> grille(s)</h2>
+            <p>Stocké uniquement sur cet appareil.</p>
+          </article>
+        </section>
+
+        <section class="panel history-panel" aria-labelledby="historyTitle">
+          <div class="section-heading compact">
+            <div>
+              <p class="eyebrow">Carnet Prisma</p>
+              <h2 id="historyTitle">Historique</h2>
+            </div>
+            <button id="clearHistoryBtn" class="ghost-btn danger" type="button">Vider</button>
+          </div>
+          <div id="historyList" class="history-list"></div>
+        </section>
+
+        <section class="panel info-panel" aria-labelledby="infoTitle">
+          <p class="eyebrow">Important</p>
+          <h2 id="infoTitle">Jeu responsable</h2>
+          <p>
+            Loto Prisma est un générateur personnel et ne vend aucun ticket. Les grilles ne garantissent aucun gain et ne remplacent pas les règles, reçus et résultats officiels FDJ. Les jeux d’argent sont interdits aux mineurs.
+          </p>
+        </section>
+      </main>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script src="app.js" defer></script>
+  </body>
+</html>

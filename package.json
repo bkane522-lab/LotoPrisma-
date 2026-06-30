@@ -1,0 +1,16 @@
+{
+  "name": "loto-prisma",
+  "version": "1.2.0",
+  "private": true,
+  "description": "PWA de génération de grilles EuroMillions, Loto, Crescendo et Amigo.",
+  "scripts": {
+    "start": "npx serve .",
+    "dev": "npx serve ."
+  },
+  "keywords": ["pwa", "loto", "euromillions", "crescendo", "amigo"],
+  "author": "KizFlow Studio",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "serve": "^14.2.4"
+  }
+}
